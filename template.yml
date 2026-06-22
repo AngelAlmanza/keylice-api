@@ -1,0 +1,317 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+  CorsOrigin:
+    Type: String
+    Default: "'*'"
+  LambdaArchitecture:
+    Type: String
+    Default: arm64
+    AllowedValues:
+      - arm64
+      - x86_64
+
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: provided.al2023
+    Architectures:
+      - !Ref LambdaArchitecture
+    MemorySize: 128
+    Tracing: Active
+    Environment:
+      Variables:
+        ENVIRONMENT: !Ref Environment
+        KEYLICE_TABLE: !Ref KeyliceTable
+
+Resources:
+  KeyliceTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub ${AWS::StackName}-${Environment}-keylice
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+        - AttributeName: GSI2PK
+          AttributeType: S
+        - AttributeName: GSI2SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: KeyIndex
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+        - IndexName: RelationIndex
+          KeySchema:
+            - AttributeName: GSI2PK
+              KeyType: HASH
+            - AttributeName: GSI2SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+      BillingMode: PAY_PER_REQUEST
+
+  KeyliceApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: !Ref Environment
+      OpenApiVersion: '3.0'
+      Cors:
+        AllowOrigin: !Ref CorsOrigin
+        AllowHeaders: "'Content-Type,Authorization'"
+        AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+        MaxAge: "'86400'"
+
+  ProductApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: makefile
+    Properties:
+      CodeUri: .
+      Handler: bootstrap
+      MemorySize: 256
+      Timeout: 5
+      Policies:
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:DeleteItem
+                - dynamodb:Scan
+              Resource: !GetAtt KeyliceTable.Arn
+      Events:
+        CreateProduct:
+          Type: Api
+          Properties:
+            RestApiId: !Ref KeyliceApi
+            Path: /products
+            Method: POST
+        ListProducts:
+          Type: Api
+          Properties:
+            RestApiId: !Ref KeyliceApi
+            Path: /products
+            Method: GET
+        GetProduct:
+          Type: Api
+          Properties:
+            RestApiId: !Ref KeyliceApi
+            Path: /products/{id}
+            Method: GET
+        PatchProduct:
+          Type: Api
+          Properties:
+            RestApiId: !Ref KeyliceApi
+            Path: /products/{id}
+            Method: PATCH
+        DeleteProduct:
+          Type: Api
+          Properties:
+            RestApiId: !Ref KeyliceApi
+            Path: /products/{id}
+            Method: DELETE
+
+  # --- Recursos que no son necesarios para probar products ---
+  # CognitoUserPool:
+  #   Type: AWS::Cognito::UserPool
+  #   Properties:
+  #     UserPoolName: !Sub ${AWS::StackName}-${Environment}-users
+  #
+  # CognitoUserPoolClient:
+  #   Type: AWS::Cognito::UserPoolClient
+  #   Properties:
+  #     UserPoolId: !Ref CognitoUserPool
+  #     GenerateSecret: false
+  #
+  # ApiLogGroup:
+  #   Type: AWS::Logs::LogGroup
+  #   Properties:
+  #     LogGroupName: !Sub /aws/apigateway/${AWS::StackName}-${Environment}
+  #     RetentionInDays: 10
+  #
+  # PublicApi:
+  #   Type: AWS::Serverless::Api
+  #   Properties:
+  #     StageName: !Ref Environment
+  #     OpenApiVersion: '3.0'
+  #     Cors:
+  #       AllowOrigin: !Ref CorsOrigin
+  #       AllowHeaders: "'Content-Type,Authorization'"
+  #       AllowMethods: "'POST,OPTIONS'"
+  #       MaxAge: "'86400'"
+  #     AccessLogSetting:
+  #       DestinationArn: !GetAtt ApiLogGroup.Arn
+  #       Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","path":"$context.path","method":"$context.httpMethod","status":$context.status,"latency":$context.integrationLatency}'
+  #     MethodSettings:
+  #       - ResourcePath: "/*"
+  #         HttpMethod: "*"
+  #         MetricsEnabled: true
+  #         DataTraceEnabled: !If [IsDevEnvironment, true, false]
+  #         ThrottlingRateLimit: 200
+  #         ThrottlingBurstLimit: 100
+  #
+  # LicenseApiFunction:
+  #   Type: AWS::Serverless::Function
+  #   Metadata:
+  #     BuildMethod: makefile
+  #   Properties:
+  #     CodeUri: .
+  #     Handler: bootstrap
+  #     ReservedConcurrentExecutions: 50
+  #     MemorySize: 256
+  #     Timeout: 10
+  #     Policies:
+  #       - Version: '2012-10-17'
+  #         Statement:
+  #           - Effect: Allow
+  #             Action:
+  #               - dynamodb:PutItem
+  #               - dynamodb:GetItem
+  #               - dynamodb:DeleteItem
+  #               - dynamodb:Scan
+  #               - dynamodb:Query
+  #             Resource: !GetAtt KeyliceTable.Arn
+  #     Events:
+  #       CreateLicense:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /licenses
+  #           Method: POST
+  #       ListLicenses:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /licenses
+  #           Method: GET
+  #       GetLicense:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /licenses/{id}
+  #           Method: GET
+  #       GetLicenseByKey:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /licenses/key/{key}
+  #           Method: GET
+  #       UpdateLicense:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /licenses/{id}
+  #           Method: PUT
+  #       DeleteLicense:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /licenses/{id}
+  #           Method: DELETE
+  #
+  # ActivationApiFunction:
+  #   Type: AWS::Serverless::Function
+  #   Metadata:
+  #     BuildMethod: makefile
+  #   Properties:
+  #     CodeUri: .
+  #     Handler: bootstrap
+  #     ReservedConcurrentExecutions: 30
+  #     MemorySize: 256
+  #     Timeout: 10
+  #     Policies:
+  #       - Version: '2012-10-17'
+  #         Statement:
+  #           - Effect: Allow
+  #             Action:
+  #               - dynamodb:GetItem
+  #               - dynamodb:DeleteItem
+  #               - dynamodb:Query
+  #             Resource: !GetAtt KeyliceTable.Arn
+  #     Events:
+  #       ListActivations:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /activations
+  #           Method: GET
+  #       GetActivation:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /activations/{id}
+  #           Method: GET
+  #       DeactivateActivation:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref KeyliceApi
+  #           Path: /activations/{id}
+  #           Method: DELETE
+  #
+  # ActivationPublicFunction:
+  #   Type: AWS::Serverless::Function
+  #   Metadata:
+  #     BuildMethod: makefile
+  #   Properties:
+  #     CodeUri: .
+  #     Handler: bootstrap
+  #     ReservedConcurrentExecutions: 100
+  #     MemorySize: 256
+  #     Timeout: 10
+  #     Policies:
+  #       - Version: '2012-10-17'
+  #         Statement:
+  #           - Effect: Allow
+  #             Action:
+  #               - dynamodb:PutItem
+  #               - dynamodb:Query
+  #             Resource: !GetAtt KeyliceTable.Arn
+  #     Events:
+  #       ActivateLicense:
+  #         Type: Api
+  #         Properties:
+  #           RestApiId: !Ref PublicApi
+  #           Path: /activations
+  #           Method: POST
+
+Outputs:
+  KeyliceTableName:
+    Description: Keylice DynamoDB table name
+    Value: !Ref KeyliceTable
+  KeyliceApiUrl:
+    Description: Products API Gateway endpoint
+    Value: !Sub https://${KeyliceApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}
+  # PublicApiUrl:
+  #   Description: Public API Gateway endpoint (no auth)
+  #   Value: !Sub https://${PublicApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}
+  # CognitoUserPoolId:
+  #   Description: Cognito User Pool ID
+  #   Value: !Ref CognitoUserPool
+  # CognitoUserPoolClientId:
+  #   Description: Cognito User Pool Client ID
+  #   Value: !Ref CognitoUserPoolClient

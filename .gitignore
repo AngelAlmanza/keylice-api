@@ -18,6 +18,12 @@
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
 
+# AWS SAM build artifacts
+.aws-sam/
+
+# Go custom runtime binary for AWS Lambda
+bootstrap
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
