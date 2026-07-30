@@ -24,6 +24,9 @@
 # Go custom runtime binary for AWS Lambda
 bootstrap
 
+# Local license-signing private keys
+ed25519-private.*
+
 # Dependency directories (remove the comment below to include it)
 # vendor/
 
