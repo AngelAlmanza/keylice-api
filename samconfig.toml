@@ -1,13 +1,37 @@
 version = 0.1
 
 [dev.deploy.parameters]
-stack_name = "keylice-api"
+stack_name = "keylice-api-dev"
 resolve_s3 = true
-s3_prefix = "keylice-api"
+s3_prefix = "keylice-api-dev"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
 parameter_overrides = "Environment=\"dev\" CorsOrigin=\"'*'\" LambdaArchitecture=\"arm64\""
 image_repositories = []
 
 [dev.global.parameters]
+region = "mx-central-1"
+
+[qa.deploy.parameters]
+stack_name = "keylice-api-qa"
+resolve_s3 = true
+s3_prefix = "keylice-api-qa"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "Environment=\"qa\" CorsOrigin=\"'*'\" LambdaArchitecture=\"arm64\""
+image_repositories = []
+
+[qa.global.parameters]
+region = "mx-central-1"
+
+[prod.deploy.parameters]
+stack_name = "keylice-api-prod"
+resolve_s3 = true
+s3_prefix = "keylice-api-prod"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "Environment=\"prod\" CorsOrigin=\"'*'\" LambdaArchitecture=\"arm64\""
+image_repositories = []
+
+[prod.global.parameters]
 region = "mx-central-1"
