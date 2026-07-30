@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/go-playground/validator/v10"
 
@@ -29,7 +30,7 @@ func ValidateStruct(entity string, input any) error {
 			fieldError := validationErrors[0]
 			return &domainerror.InvalidFieldError{
 				Entity: entity,
-				Field:  strings.ToUpper(fieldError.Field()),
+				Field:  upperSnakeCase(fieldError.StructField()),
 				Reason: messageForTag(fieldError),
 			}
 		}
@@ -82,10 +83,36 @@ func messageForTag(fieldError validator.FieldError) string {
 	case "required":
 		return "is required"
 	case "min":
-		return fmt.Sprintf("must be at least %s characters long", fieldError.Param())
+		if fieldError.Kind() == reflect.String {
+			return fmt.Sprintf("must be at least %s characters long", fieldError.Param())
+		}
+		return fmt.Sprintf("must be at least %s", fieldError.Param())
 	case "max":
-		return fmt.Sprintf("must be at most %s characters long", fieldError.Param())
+		if fieldError.Kind() == reflect.String {
+			return fmt.Sprintf("must be at most %s characters long", fieldError.Param())
+		}
+		return fmt.Sprintf("must be at most %s", fieldError.Param())
+	case "gte":
+		return fmt.Sprintf("must be greater than or equal to %s", fieldError.Param())
+	case "oneof":
+		return fmt.Sprintf("must be one of: %s", fieldError.Param())
 	default:
 		return fieldError.Error()
 	}
+}
+
+func upperSnakeCase(value string) string {
+	runes := []rune(value)
+	var result strings.Builder
+	for i, current := range runes {
+		if i > 0 && unicode.IsUpper(current) {
+			previous := runes[i-1]
+			nextIsLower := i+1 < len(runes) && unicode.IsLower(runes[i+1])
+			if unicode.IsLower(previous) || unicode.IsDigit(previous) || nextIsLower {
+				result.WriteRune('_')
+			}
+		}
+		result.WriteRune(unicode.ToUpper(current))
+	}
+	return result.String()
 }

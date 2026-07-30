@@ -120,6 +120,52 @@ func TestProductHandlerGetByIDReturnsNotFound(t *testing.T) {
 	assertErrorResponse(t, resp, http.StatusNotFound, "PRODUCT_NOT_FOUND")
 }
 
+func TestProductHandlerGetByID(t *testing.T) {
+	logger.Init()
+	repo := newHandlerProductRepo()
+	repo.products["product-1"] = &entity.Product{ID: "product-1", Name: "POS", Code: "pos"}
+	handler := newTestProductHandler(repo)
+
+	resp, err := handler.Handle(context.Background(), events.APIGatewayProxyRequest{HTTPMethod: http.MethodGet, Path: "/products/product-1"})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("StatusCode = %d, body=%s", resp.StatusCode, resp.Body)
+	}
+	var envelope struct {
+		Data dto.ProductResponse `json:"data"`
+	}
+	decodeResponse(t, resp.Body, &envelope)
+	if envelope.Data.ID != "product-1" {
+		t.Fatalf("response = %+v", envelope.Data)
+	}
+}
+
+func TestProductHandlerGetWithLicenses(t *testing.T) {
+	logger.Init()
+	repo := newHandlerProductRepo()
+	now := time.Now().UTC()
+	repo.products["product-1"] = &entity.Product{ID: "product-1", Name: "POS", Code: "pos", CreatedAt: now, UpdatedAt: now}
+	licenseReader := handlerProductLicenseReader{licenses: []entity.License{{ID: "license-1", ProductID: "product-1", CreatedAt: now, UpdatedAt: now}}}
+	handler := NewProductHandler(services.NewProductService(repo, licenseReader))
+
+	resp, err := handler.Handle(context.Background(), events.APIGatewayProxyRequest{HTTPMethod: http.MethodGet, Path: "/products/product-1/licenses"})
+	if err != nil {
+		t.Fatalf("Handle() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("StatusCode = %d, body=%s", resp.StatusCode, resp.Body)
+	}
+	var envelope struct {
+		Data dto.ProductLicensesResponse `json:"data"`
+	}
+	decodeResponse(t, resp.Body, &envelope)
+	if envelope.Data.Product.ID != "product-1" || len(envelope.Data.Licenses) != 1 {
+		t.Fatalf("response = %+v", envelope.Data)
+	}
+}
+
 func TestProductHandlerUpdateRejectsEmptyPayload(t *testing.T) {
 	logger.Init()
 	repo := newHandlerProductRepo()
@@ -207,7 +253,15 @@ func TestProductHandlerRouteNotFound(t *testing.T) {
 }
 
 func newTestProductHandler(repo *handlerProductRepo) *ProductHandler {
-	return NewProductHandler(services.NewProductService(repo))
+	return NewProductHandler(services.NewProductService(repo, handlerProductLicenseReader{}))
+}
+
+type handlerProductLicenseReader struct {
+	licenses []entity.License
+}
+
+func (r handlerProductLicenseReader) GetByProductID(context.Context, string) ([]entity.License, error) {
+	return r.licenses, nil
 }
 
 func decodeResponse(t *testing.T, body string, target interface{}) {

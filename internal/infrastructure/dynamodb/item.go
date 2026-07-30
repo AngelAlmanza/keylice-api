@@ -39,9 +39,11 @@ type DynamoItem struct {
 	Status         string     `dynamodbav:"Status,omitempty"`
 	ExpiresAt      *time.Time `dynamodbav:"ExpiresAt,omitempty"`
 	MaxActivations int        `dynamodbav:"MaxActivations,omitempty"`
+	Revision       int        `dynamodbav:"Revision,omitempty"`
 
-	DeviceFingerprint string    `dynamodbav:"DeviceFingerprint,omitempty"`
-	DeviceName        string    `dynamodbav:"DeviceName,omitempty"`
-	ActivatedAt       time.Time `dynamodbav:"ActivatedAt,omitempty"`
-	LastValidationAt  time.Time `dynamodbav:"LastValidationAt,omitempty"`
+	DeviceFingerprint string     `dynamodbav:"DeviceFingerprint,omitempty"`
+	DeviceName        string     `dynamodbav:"DeviceName,omitempty"`
+	ActivatedAt       time.Time  `dynamodbav:"ActivatedAt,omitempty"`
+	LastValidationAt  time.Time  `dynamodbav:"LastValidationAt,omitempty"`
+	DeactivatedAt     *time.Time `dynamodbav:"DeactivatedAt,omitempty"`
 }

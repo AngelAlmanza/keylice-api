@@ -3,24 +3,17 @@ package entity
 import "time"
 
 type License struct {
-	ID string
-
-	ProductID string
-
-	Key string
-
-	Type LicenseType
-
-	ValidationMode ValidationMode
-
-	Status LicenseStatus
-
-	ExpiresAt *time.Time
-
-	MaxActivations int
-
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID             string         `json:"id" dynamodbav:"ID"`
+	ProductID      string         `json:"productID" dynamodbav:"ProductID"`
+	Key            string         `json:"key" dynamodbav:"Key"`
+	Type           LicenseType    `json:"type" dynamodbav:"Type"`
+	ValidationMode ValidationMode `json:"validationMode" dynamodbav:"ValidationMode"`
+	Status         LicenseStatus  `json:"status" dynamodbav:"Status"`
+	ExpiresAt      *time.Time     `json:"expiresAt,omitempty" dynamodbav:"ExpiresAt"`
+	MaxActivations int            `json:"maxActivations" dynamodbav:"MaxActivations"`
+	Revision       int            `json:"revision" dynamodbav:"Revision"`
+	CreatedAt      time.Time      `json:"createdAt" dynamodbav:"CreatedAt"`
+	UpdatedAt      time.Time      `json:"updatedAt" dynamodbav:"UpdatedAt"`
 }
 
 type LicenseType string

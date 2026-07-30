@@ -2,6 +2,7 @@ package dto
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +29,26 @@ func TestCreateProductRequestValidate(t *testing.T) {
 			name:     "missing code",
 			request:  CreateProductRequest{Name: "POS"},
 			wantCode: "PRODUCT_CODE_INVALID",
+		},
+		{
+			name:     "name too short",
+			request:  CreateProductRequest{Name: "PO", Code: "pos"},
+			wantCode: "PRODUCT_NAME_INVALID",
+		},
+		{
+			name:     "name too long",
+			request:  CreateProductRequest{Name: strings.Repeat("a", 256), Code: "pos"},
+			wantCode: "PRODUCT_NAME_INVALID",
+		},
+		{
+			name:     "code too long",
+			request:  CreateProductRequest{Name: "POS", Code: "123456789012345678901"},
+			wantCode: "PRODUCT_CODE_INVALID",
+		},
+		{
+			name:     "description too long",
+			request:  CreateProductRequest{Name: "POS", Code: "pos", Description: strings.Repeat("a", 256)},
+			wantCode: "PRODUCT_DESCRIPTION_INVALID",
 		},
 	}
 
@@ -62,6 +83,21 @@ func TestUpdateProductRequestValidate(t *testing.T) {
 			name:    "description update",
 			request: UpdateProductRequest{Description: "Gym manager"},
 		},
+		{
+			name:     "name update too short",
+			request:  UpdateProductRequest{Name: "GY"},
+			wantCode: "PRODUCT_NAME_INVALID",
+		},
+		{
+			name:     "code update too long",
+			request:  UpdateProductRequest{Code: "123456789012345678901"},
+			wantCode: "PRODUCT_CODE_INVALID",
+		},
+		{
+			name:     "whitespace only update",
+			request:  UpdateProductRequest{Name: "   "},
+			wantCode: "PRODUCT_UPDATE_INVALID",
+		},
 	}
 
 	for _, tt := range tests {
@@ -69,6 +105,16 @@ func TestUpdateProductRequestValidate(t *testing.T) {
 			err := tt.request.Validate()
 			assertDomainCode(t, err, tt.wantCode)
 		})
+	}
+}
+
+func TestCreateProductRequestValidateTrimsStrings(t *testing.T) {
+	request := CreateProductRequest{Name: "  POS  ", Code: "  pos  ", Description: "  Point of sale  "}
+	if err := request.Validate(); err != nil {
+		t.Fatalf("Validate() error = %v", err)
+	}
+	if request.Name != "POS" || request.Code != "pos" || request.Description != "Point of sale" {
+		t.Fatalf("normalized request = %+v", request)
 	}
 }
 

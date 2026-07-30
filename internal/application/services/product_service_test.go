@@ -15,7 +15,7 @@ import (
 func TestProductServiceCreatePersistsProduct(t *testing.T) {
 	logger.Init()
 	repo := newProductMemoryRepo()
-	svc := NewProductService(repo)
+	svc := NewProductService(repo, emptyProductLicenseReader{})
 
 	got, err := svc.Create(context.Background(), dto.CreateProductRequest{
 		Name:        "POS",
@@ -49,7 +49,7 @@ func TestProductServiceCreateReturnsRepositoryError(t *testing.T) {
 	logger.Init()
 	repo := newProductMemoryRepo()
 	repo.createErr = errors.New("dynamodb unavailable")
-	svc := NewProductService(repo)
+	svc := NewProductService(repo, emptyProductLicenseReader{})
 
 	_, err := svc.Create(context.Background(), dto.CreateProductRequest{Name: "POS", Code: "pos"})
 	if !errors.Is(err, repo.createErr) {
@@ -61,7 +61,7 @@ func TestProductServiceGetAllMapsProducts(t *testing.T) {
 	repo := newProductMemoryRepo()
 	repo.products["product-1"] = &entity.Product{ID: "product-1", Name: "POS", Code: "pos", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
 	repo.products["product-2"] = &entity.Product{ID: "product-2", Name: "Gym", Code: "gym", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
-	svc := NewProductService(repo)
+	svc := NewProductService(repo, emptyProductLicenseReader{})
 
 	got, err := svc.GetAll(context.Background())
 	if err != nil {
@@ -70,6 +70,35 @@ func TestProductServiceGetAllMapsProducts(t *testing.T) {
 
 	if len(got) != 2 {
 		t.Fatalf("GetAll() len = %d, want 2", len(got))
+	}
+}
+
+func TestProductServiceGetByIDMapsProduct(t *testing.T) {
+	repo := newProductMemoryRepo()
+	repo.products["product-1"] = &entity.Product{ID: "product-1", Name: "POS", Code: "pos"}
+	svc := NewProductService(repo, emptyProductLicenseReader{})
+
+	result, err := svc.GetByID(context.Background(), "product-1")
+	if err != nil {
+		t.Fatalf("GetByID() error = %v", err)
+	}
+	if result.ID != "product-1" || result.Name != "POS" || result.Code != "pos" {
+		t.Fatalf("GetByID() result = %+v", result)
+	}
+}
+
+func TestProductServiceGetsProductWithLicenses(t *testing.T) {
+	repo := newProductMemoryRepo()
+	repo.products["product-1"] = &entity.Product{ID: "product-1", Name: "POS", Code: "pos"}
+	licenses := fixedProductLicenseReader{licenses: []entity.License{{ID: "license-1", ProductID: "product-1"}}}
+	svc := NewProductService(repo, licenses)
+
+	result, err := svc.GetWithLicenses(context.Background(), "product-1")
+	if err != nil {
+		t.Fatalf("GetWithLicenses() error = %v", err)
+	}
+	if result.Product.ID != "product-1" || len(result.Licenses) != 1 || result.Licenses[0].ID != "license-1" {
+		t.Fatalf("result = %+v", result)
 	}
 }
 
@@ -85,7 +114,7 @@ func TestProductServiceUpdateAppliesNonEmptyFields(t *testing.T) {
 		CreatedAt:   createdAt,
 		UpdatedAt:   createdAt,
 	}
-	svc := NewProductService(repo)
+	svc := NewProductService(repo, emptyProductLicenseReader{})
 
 	got, err := svc.Update(context.Background(), "product-1", dto.UpdateProductRequest{
 		Name: "New POS",
@@ -108,7 +137,7 @@ func TestProductServiceUpdateAppliesNonEmptyFields(t *testing.T) {
 func TestProductServiceUpdateReturnsNotFound(t *testing.T) {
 	logger.Init()
 	repo := newProductMemoryRepo()
-	svc := NewProductService(repo)
+	svc := NewProductService(repo, emptyProductLicenseReader{})
 
 	_, err := svc.Update(context.Background(), "missing", dto.UpdateProductRequest{Name: "POS"})
 	if err == nil {
@@ -121,11 +150,30 @@ func TestProductServiceUpdateReturnsNotFound(t *testing.T) {
 	}
 }
 
+func TestProductServiceBlocksCodeChangeAndDeleteWhenLicensesExist(t *testing.T) {
+	repo := newProductMemoryRepo()
+	repo.products["product-1"] = &entity.Product{ID: "product-1", Name: "POS", Code: "pos"}
+	licenses := fixedProductLicenseReader{licenses: []entity.License{{ID: "license-1", ProductID: "product-1"}}}
+	svc := NewProductService(repo, licenses)
+
+	_, err := svc.Update(context.Background(), "product-1", dto.UpdateProductRequest{Code: "new-pos"})
+	assertServiceDomainCode(t, err, "PRODUCT_HAS_LICENSES")
+	if repo.products["product-1"].Code != "pos" {
+		t.Fatal("blocked update changed product code")
+	}
+
+	err = svc.Delete(context.Background(), "product-1")
+	assertServiceDomainCode(t, err, "PRODUCT_HAS_LICENSES")
+	if _, ok := repo.products["product-1"]; !ok {
+		t.Fatal("blocked delete removed product")
+	}
+}
+
 func TestProductServiceDeleteDelegatesToRepository(t *testing.T) {
 	logger.Init()
 	repo := newProductMemoryRepo()
 	repo.products["product-1"] = &entity.Product{ID: "product-1"}
-	svc := NewProductService(repo)
+	svc := NewProductService(repo, emptyProductLicenseReader{})
 
 	if err := svc.Delete(context.Background(), "product-1"); err != nil {
 		t.Fatalf("Delete() error = %v", err)
@@ -138,6 +186,20 @@ func TestProductServiceDeleteDelegatesToRepository(t *testing.T) {
 type productMemoryRepo struct {
 	products  map[string]*entity.Product
 	createErr error
+}
+
+type emptyProductLicenseReader struct{}
+
+func (emptyProductLicenseReader) GetByProductID(context.Context, string) ([]entity.License, error) {
+	return []entity.License{}, nil
+}
+
+type fixedProductLicenseReader struct {
+	licenses []entity.License
+}
+
+func (r fixedProductLicenseReader) GetByProductID(context.Context, string) ([]entity.License, error) {
+	return r.licenses, nil
 }
 
 func newProductMemoryRepo() *productMemoryRepo {

@@ -2,7 +2,6 @@ package handlers
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -11,7 +10,9 @@ import (
 	"keylice-api/internal/application/dto"
 	"keylice-api/internal/application/services"
 	"keylice-api/internal/shared/logger"
+	"keylice-api/internal/shared/request"
 	"keylice-api/internal/shared/response"
+	"keylice-api/internal/shared/routing"
 )
 
 type ProductHandler struct {
@@ -26,18 +27,22 @@ func (h *ProductHandler) Handle(ctx context.Context, req events.APIGatewayProxyR
 	logger.Info.Printf("product request: method=%s, path=%s", req.HTTPMethod, req.Path)
 
 	path := strings.TrimSuffix(req.Path, "/")
+	productLicensesID, isProductLicensesPath := routing.NestedID(path, "/products/", "/licenses")
+	productID, isProductPath := routing.DirectID(path, "/products/")
 
 	switch {
 	case req.HTTPMethod == "POST" && path == "/products":
 		return h.create(ctx, req)
 	case req.HTTPMethod == "GET" && path == "/products":
 		return h.list(ctx)
-	case req.HTTPMethod == "GET" && strings.HasPrefix(path, "/products/"):
-		return h.getByID(ctx, strings.TrimPrefix(path, "/products/"))
-	case req.HTTPMethod == "PATCH" && strings.HasPrefix(path, "/products/"):
-		return h.update(ctx, req, strings.TrimPrefix(path, "/products/"))
-	case req.HTTPMethod == "DELETE" && strings.HasPrefix(path, "/products/"):
-		return h.delete(ctx, strings.TrimPrefix(path, "/products/"))
+	case req.HTTPMethod == "GET" && isProductLicensesPath:
+		return h.getWithLicenses(ctx, productLicensesID)
+	case req.HTTPMethod == "GET" && isProductPath:
+		return h.getByID(ctx, productID)
+	case req.HTTPMethod == "PATCH" && isProductPath:
+		return h.update(ctx, req, productID)
+	case req.HTTPMethod == "DELETE" && isProductPath:
+		return h.delete(ctx, productID)
 	default:
 		return response.JSONResponse(http.StatusNotFound, response.Envelope{Error: "route not found", Code: "ROUTE_NOT_FOUND"})
 	}
@@ -45,7 +50,7 @@ func (h *ProductHandler) Handle(ctx context.Context, req events.APIGatewayProxyR
 
 func (h *ProductHandler) create(ctx context.Context, req events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
 	var input dto.CreateProductRequest
-	if err := json.Unmarshal([]byte(req.Body), &input); err != nil {
+	if err := request.DecodeStrictJSON(req.Body, &input); err != nil {
 		logger.Warn.Printf("invalid create product body: %v", err)
 		return response.JSONResponse(http.StatusBadRequest, response.Envelope{Error: "invalid request body", Code: "VALIDATION_ERROR"})
 	}
@@ -61,6 +66,14 @@ func (h *ProductHandler) create(ctx context.Context, req events.APIGatewayProxyR
 
 	logger.Info.Printf("product created: %s", product.ID)
 	return response.JSONResponse(http.StatusCreated, response.Envelope{Data: product})
+}
+
+func (h *ProductHandler) getWithLicenses(ctx context.Context, id string) (events.APIGatewayProxyResponse, error) {
+	result, err := h.svc.GetWithLicenses(ctx, id)
+	if err != nil {
+		return response.HandleDomainError(err)
+	}
+	return response.JSONResponse(http.StatusOK, response.Envelope{Data: result})
 }
 
 func (h *ProductHandler) list(ctx context.Context) (events.APIGatewayProxyResponse, error) {
@@ -91,7 +104,7 @@ func (h *ProductHandler) update(ctx context.Context, req events.APIGatewayProxyR
 	}
 
 	var input dto.UpdateProductRequest
-	if err := json.Unmarshal([]byte(req.Body), &input); err != nil {
+	if err := request.DecodeStrictJSON(req.Body, &input); err != nil {
 		logger.Warn.Printf("invalid update product body: %v", err)
 		return response.JSONResponse(http.StatusBadRequest, response.Envelope{Error: "invalid request body", Code: "VALIDATION_ERROR"})
 	}

@@ -41,6 +41,11 @@ type ProductResponse struct {
 	UpdatedAt   string `json:"updatedAt"`
 }
 
+type ProductLicensesResponse struct {
+	Product  ProductResponse   `json:"product"`
+	Licenses []LicenseResponse `json:"licenses"`
+}
+
 func NewProductResponse(product *entity.Product) *ProductResponse {
 	return &ProductResponse{
 		ID:          product.ID,

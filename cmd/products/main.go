@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
-	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 
@@ -14,28 +14,37 @@ import (
 	"keylice-api/internal/shared/logger"
 )
 
-var h *handlers.ProductHandler
+type productHandlerDependencies struct {
+	loadAWSConfig func(context.Context) (aws.Config, error)
+}
 
-func init() {
-	logger.Init()
+func defaultProductHandlerDependencies() productHandlerDependencies {
+	return productHandlerDependencies{
+		loadAWSConfig: func(ctx context.Context) (aws.Config, error) {
+			return config.LoadDefaultConfig(ctx)
+		},
+	}
+}
 
-	cfg, err := config.LoadDefaultConfig(context.Background())
+func buildProductHandler(ctx context.Context, deps productHandlerDependencies) (*handlers.ProductHandler, error) {
+	cfg, err := deps.loadAWSConfig(ctx)
 	if err != nil {
-		logger.Error.Fatalf("unable to load SDK config: %v", err)
+		return nil, err
 	}
 
 	dbClient := dynamodb.NewFromConfig(cfg)
-	repo := dynamodbRepo.NewProductRepository(dbClient)
-	svc := services.NewProductService(repo)
-	h = handlers.NewProductHandler(svc)
-
-	logger.Info.Println("product function initialized")
-}
-
-func handleRequest(ctx context.Context, req events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	return h.Handle(ctx, req)
+	productRepo := dynamodbRepo.NewProductRepository(dbClient)
+	licenseRepo := dynamodbRepo.NewLicenseRepository(dbClient)
+	svc := services.NewProductService(productRepo, licenseRepo)
+	return handlers.NewProductHandler(svc), nil
 }
 
 func main() {
-	lambda.Start(handleRequest)
+	logger.Init()
+	handler, err := buildProductHandler(context.Background(), defaultProductHandlerDependencies())
+	if err != nil {
+		logger.Error.Fatalf("unable to initialize product function: %v", err)
+	}
+	logger.Info.Println("product function initialized")
+	lambda.Start(handler.Handle)
 }
