@@ -22,8 +22,8 @@ Parameters:
     Type: String
     Description: ARN of the Secrets Manager secret containing privateKey and keyID for Ed25519 signing
 
-Conditions:
-  IsDevEnvironment: !Equals [!Ref Environment, dev]
+# Conditions:
+#   IsDevEnvironment: !Equals [!Ref Environment, dev]
 
 Globals:
   Function:
@@ -90,6 +90,19 @@ Resources:
         AllowHeaders: "'Content-Type,Authorization'"
         AllowMethods: "'GET,POST,PATCH,DELETE,OPTIONS'"
         MaxAge: "'86400'"
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Ref CorsOrigin
+              Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              Access-Control-Allow-Methods: "'GET,POST,PATCH,DELETE,OPTIONS'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Ref CorsOrigin
+              Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              Access-Control-Allow-Methods: "'GET,POST,PATCH,DELETE,OPTIONS'"
 
   ProductApiFunction:
     Type: AWS::Serverless::Function
@@ -163,12 +176,12 @@ Resources:
   #     UserPoolId: !Ref CognitoUserPool
   #     GenerateSecret: false
   #
-  ApiLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/apigateway/${AWS::StackName}-${Environment}
-      RetentionInDays: 14
-
+  # ApiLogGroup:
+  #   Type: AWS::Logs::LogGroup
+  #   Properties:
+  #     LogGroupName: !Sub /aws/apigateway/${AWS::StackName}-${Environment}
+  #     RetentionInDays: 14
+  #
   PublicApi:
     Type: AWS::Serverless::Api
     Properties:
@@ -179,14 +192,27 @@ Resources:
         AllowHeaders: "'Content-Type,Authorization'"
         AllowMethods: "'POST,OPTIONS'"
         MaxAge: "'86400'"
-      AccessLogSetting:
-        DestinationArn: !GetAtt ApiLogGroup.Arn
-        Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","path":"$context.path","method":"$context.httpMethod","status":$context.status,"latency":$context.integrationLatency}'
+      GatewayResponses:
+        DEFAULT_4XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Ref CorsOrigin
+              Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              Access-Control-Allow-Methods: "'POST,OPTIONS'"
+        DEFAULT_5XX:
+          ResponseParameters:
+            Headers:
+              Access-Control-Allow-Origin: !Ref CorsOrigin
+              Access-Control-Allow-Headers: "'Content-Type,Authorization'"
+              Access-Control-Allow-Methods: "'POST,OPTIONS'"
+      # AccessLogSetting:
+      #   DestinationArn: !GetAtt ApiLogGroup.Arn
+      #   Format: '{"requestId":"$context.requestId","ip":"$context.identity.sourceIp","path":"$context.path","method":"$context.httpMethod","status":$context.status,"latency":$context.integrationLatency}'
       MethodSettings:
         - ResourcePath: "/*"
           HttpMethod: "*"
           MetricsEnabled: true
-          DataTraceEnabled: !If [IsDevEnvironment, true, false]
+          # DataTraceEnabled: !If [IsDevEnvironment, true, false]
           ThrottlingRateLimit: 200
           ThrottlingBurstLimit: 100
 
