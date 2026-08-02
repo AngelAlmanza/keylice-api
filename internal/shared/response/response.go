@@ -38,7 +38,20 @@ func JSONResponse(status int, body Envelope) (events.APIGatewayProxyResponse, er
 
 func defaultHeaders() map[string]string {
 	return map[string]string{
-		"Content-Type": "application/json",
+		"Content-Type":                 "application/json",
+		"Access-Control-Allow-Origin":  "*",
+		"Access-Control-Allow-Methods": "GET,POST,PATCH,DELETE,OPTIONS",
+		"Access-Control-Allow-Headers": "Content-Type,Authorization",
+	}
+}
+
+// NoContent returns a successful empty response with the same CORS headers as
+// JSON responses. Lambda proxy integrations must return CORS headers on every
+// actual response, not only on API Gateway's OPTIONS preflight response.
+func NoContent() events.APIGatewayProxyResponse {
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusNoContent,
+		Headers:    defaultHeaders(),
 	}
 }
 

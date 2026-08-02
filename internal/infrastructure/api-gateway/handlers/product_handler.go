@@ -131,5 +131,5 @@ func (h *ProductHandler) delete(ctx context.Context, id string) (events.APIGatew
 		return response.HandleDomainError(err)
 	}
 
-	return events.APIGatewayProxyResponse{StatusCode: http.StatusNoContent}, nil
+	return response.NoContent(), nil
 }

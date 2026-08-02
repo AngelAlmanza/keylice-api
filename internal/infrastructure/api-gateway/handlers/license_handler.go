@@ -157,7 +157,7 @@ func (h *LicenseHandler) delete(ctx context.Context, id string) (events.APIGatew
 		return response.HandleDomainError(err)
 	}
 
-	return events.APIGatewayProxyResponse{StatusCode: http.StatusNoContent}, nil
+	return response.NoContent(), nil
 }
 
 func (h *LicenseHandler) deactivateAll(ctx context.Context, licenseID string) (events.APIGatewayProxyResponse, error) {
