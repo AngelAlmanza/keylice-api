@@ -219,23 +219,6 @@ func (s *LicenseService) DeactivateAll(ctx context.Context, licenseID string) (*
 	return &dto.BulkActivationsResponse{LicenseID: licenseID, Affected: affected}, nil
 }
 
-func (s *LicenseService) DeleteAllActivations(ctx context.Context, licenseID string) (*dto.BulkActivationsResponse, error) {
-	if _, err := s.licenseRepo.GetByID(ctx, licenseID); err != nil {
-		return nil, err
-	}
-	activations, err := s.activationRepo.GetByLicenseID(ctx, licenseID)
-	if err != nil {
-		return nil, err
-	}
-
-	for i := range activations {
-		if err := s.activationRepo.Delete(ctx, activations[i].ID); err != nil {
-			return nil, err
-		}
-	}
-	return &dto.BulkActivationsResponse{LicenseID: licenseID, Affected: len(activations)}, nil
-}
-
 func (s *LicenseService) signLicense(license *entity.License, productCode string, issuedAt time.Time) (string, error) {
 	return s.signer.Sign(entity.LicensePayload{
 		Version:        licensePayloadVersion,

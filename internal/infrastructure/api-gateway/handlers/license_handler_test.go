@@ -171,7 +171,7 @@ func TestLicenseHandlerRejectsCombinedListFilters(t *testing.T) {
 	assertErrorResponse(t, resp, http.StatusBadRequest, "LICENSE_FILTER_INVALID")
 }
 
-func TestLicenseHandlerBulkActivationRoutes(t *testing.T) {
+func TestLicenseHandlerSupportsDeactivationButNotPhysicalDeletion(t *testing.T) {
 	handler, repos := newLicenseHandlerFixture()
 	now := time.Now().UTC()
 	repos.licenses.items["license-1"] = &entity.License{ID: "license-1", ProductID: "product-1", CreatedAt: now, UpdatedAt: now}
@@ -186,11 +186,12 @@ func TestLicenseHandlerBulkActivationRoutes(t *testing.T) {
 	}
 
 	resp, err = handler.Handle(context.Background(), events.APIGatewayProxyRequest{HTTPMethod: http.MethodDelete, Path: "/licenses/license-1/activations"})
-	if err != nil || resp.StatusCode != http.StatusOK {
-		t.Fatalf("delete response/error = %+v/%v", resp, err)
+	if err != nil {
+		t.Fatalf("physical deletion request error = %v", err)
 	}
-	if len(repos.activations.items) != 0 {
-		t.Fatal("activations were not deleted")
+	assertErrorResponse(t, resp, http.StatusNotFound, "ROUTE_NOT_FOUND")
+	if len(repos.activations.items) != 1 {
+		t.Fatal("activation history was deleted")
 	}
 }
 
@@ -389,9 +390,5 @@ func (r *handlerLicenseActivationRepository) GetByLicenseID(_ context.Context, l
 func (r *handlerLicenseActivationRepository) Update(_ context.Context, value *entity.Activation) error {
 	copy := *value
 	r.items[value.ID] = &copy
-	return nil
-}
-func (r *handlerLicenseActivationRepository) Delete(_ context.Context, id string) error {
-	delete(r.items, id)
 	return nil
 }

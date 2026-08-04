@@ -11,5 +11,4 @@ type ActivationRepository interface {
 	GetByID(ctx context.Context, id string) (*entity.Activation, error)
 	GetByLicenseID(ctx context.Context, licenseID string) ([]entity.Activation, error)
 	Update(ctx context.Context, activation *entity.Activation) error
-	Delete(ctx context.Context, id string) error
 }

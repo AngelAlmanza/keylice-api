@@ -177,23 +177,3 @@ func (r *ActivationRepository) GetByLicenseID(ctx context.Context, licenseID str
 	logger.Info.Printf("activations by license %s: %d items", licenseID, len(activations))
 	return activations, nil
 }
-
-func (r *ActivationRepository) Delete(ctx context.Context, id string) error {
-	_, err := r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-		TableName:           aws.String(r.tableName),
-		Key:                 r.activationKey(id),
-		ConditionExpression: aws.String("attribute_exists(PK)"),
-	})
-	if err != nil {
-		var condErr *types.ConditionalCheckFailedException
-		if errors.As(err, &condErr) {
-			logger.Warn.Printf("activation not found for deletion: %s", id)
-			return &domainerror.NotFoundError{Entity: "ACTIVATION", ID: id}
-		}
-		logger.Error.Printf("failed to delete activation %s: %v", id, err)
-		return fmt.Errorf("delete activation: %w", err)
-	}
-
-	logger.Info.Printf("activation deleted: %s", id)
-	return nil
-}

@@ -152,7 +152,7 @@ func TestLicenseServiceUpdateEnforcesSubscriptionExpiration(t *testing.T) {
 	assertServiceDomainCode(t, err, "LICENSE_EXPIRES_AT_INVALID")
 }
 
-func TestLicenseServiceDeactivateAllAllowsUpdateButDeleteStillRequiresRemoval(t *testing.T) {
+func TestLicenseServiceDeactivateAllAllowsUpdateButKeepsActivationHistory(t *testing.T) {
 	fixture := newLicenseServiceFixtureWithLicense()
 	fixture.activations.activations["active"] = &entity.Activation{ID: "active", LicenseID: "license-1", Status: entity.ActivationActive}
 	fixture.activations.activations["inactive"] = &entity.Activation{ID: "inactive", LicenseID: "license-1", Status: entity.ActivationInactive}
@@ -170,16 +170,8 @@ func TestLicenseServiceDeactivateAllAllowsUpdateButDeleteStillRequiresRemoval(t 
 		t.Fatalf("Update() after deactivation error = %v", err)
 	}
 	assertServiceDomainCode(t, fixture.service.Delete(context.Background(), "license-1"), "LICENSE_HAS_ACTIVATIONS")
-
-	deleted, err := fixture.service.DeleteAllActivations(context.Background(), "license-1")
-	if err != nil {
-		t.Fatalf("DeleteAllActivations() error = %v", err)
-	}
-	if deleted.Affected != 2 || len(fixture.activations.activations) != 0 {
-		t.Fatalf("delete activations result = %+v, remaining = %d", deleted, len(fixture.activations.activations))
-	}
-	if err := fixture.service.Delete(context.Background(), "license-1"); err != nil {
-		t.Fatalf("Delete() after activation removal error = %v", err)
+	if len(fixture.activations.activations) != 2 {
+		t.Fatalf("activation history was modified: remaining = %d", len(fixture.activations.activations))
 	}
 }
 
@@ -375,11 +367,6 @@ func (r *licenseActivationMemoryRepository) Update(_ context.Context, activation
 	r.activations[activation.ID] = &copy
 	return nil
 }
-func (r *licenseActivationMemoryRepository) Delete(_ context.Context, id string) error {
-	delete(r.activations, id)
-	return nil
-}
-
 func assertServiceDomainCode(t *testing.T, err error, code string) {
 	t.Helper()
 	if err == nil {

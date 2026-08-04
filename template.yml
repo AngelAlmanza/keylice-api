@@ -282,12 +282,6 @@ Resources:
             RestApiId: !Ref KeyliceApi
             Path: /licenses/{id}/activations/deactivate
             Method: PATCH
-        DeleteAllLicenseActivations:
-          Type: Api
-          Properties:
-            RestApiId: !Ref KeyliceApi
-            Path: /licenses/{id}/activations
-            Method: DELETE
   ActivationApiFunction:
     Type: AWS::Serverless::Function
     Metadata:

@@ -28,7 +28,6 @@ func (h *LicenseHandler) Handle(ctx context.Context, req events.APIGatewayProxyR
 
 	path := strings.TrimSuffix(req.Path, "/")
 	deactivateID, isDeactivateAllPath := routing.NestedID(path, "/licenses/", "/activations/deactivate")
-	activationLicenseID, isLicenseActivationsPath := routing.NestedID(path, "/licenses/", "/activations")
 	licenseID, isLicensePath := routing.DirectID(path, "/licenses/")
 
 	switch {
@@ -38,8 +37,6 @@ func (h *LicenseHandler) Handle(ctx context.Context, req events.APIGatewayProxyR
 		return h.list(ctx, req)
 	case req.HTTPMethod == "PATCH" && isDeactivateAllPath:
 		return h.deactivateAll(ctx, deactivateID)
-	case req.HTTPMethod == "DELETE" && isLicenseActivationsPath:
-		return h.deleteAllActivations(ctx, activationLicenseID)
 	case req.HTTPMethod == "GET" && isLicensePath:
 		return h.getByID(ctx, licenseID)
 	case req.HTTPMethod == "PATCH" && isLicensePath:
@@ -162,14 +159,6 @@ func (h *LicenseHandler) delete(ctx context.Context, id string) (events.APIGatew
 
 func (h *LicenseHandler) deactivateAll(ctx context.Context, licenseID string) (events.APIGatewayProxyResponse, error) {
 	result, err := h.svc.DeactivateAll(ctx, licenseID)
-	if err != nil {
-		return response.HandleDomainError(err)
-	}
-	return response.JSONResponse(http.StatusOK, response.Envelope{Data: result})
-}
-
-func (h *LicenseHandler) deleteAllActivations(ctx context.Context, licenseID string) (events.APIGatewayProxyResponse, error) {
-	result, err := h.svc.DeleteAllActivations(ctx, licenseID)
 	if err != nil {
 		return response.HandleDomainError(err)
 	}
