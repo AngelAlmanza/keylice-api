@@ -74,7 +74,7 @@ func mapDomainErrorToHTTPStatus(err domainerror.DomainError) int {
 		return http.StatusNotFound
 	case strings.HasSuffix(code, "_ALREADY_EXISTS"):
 		return http.StatusConflict
-	case strings.HasSuffix(code, "_IN_USE"), strings.HasSuffix(code, "_HAS_ACTIVATIONS"), strings.HasSuffix(code, "_HAS_LICENSES"):
+	case strings.HasSuffix(code, "_IN_USE"), strings.HasSuffix(code, "_HAS_ACTIVATIONS"), strings.HasSuffix(code, "_HAS_LICENSES"), strings.HasSuffix(code, "_MAX_REACHED"):
 		return http.StatusConflict
 	case strings.HasSuffix(code, "_INVALID"):
 		return http.StatusBadRequest

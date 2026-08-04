@@ -1,8 +1,12 @@
 package response
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
+
+	domainerror "keylice-api/internal/domain/error"
+	"keylice-api/internal/shared/logger"
 )
 
 func TestJSONResponseIncludesCORSHeaders(t *testing.T) {
@@ -21,6 +25,29 @@ func TestNoContentIncludesCORSHeaders(t *testing.T) {
 	}
 
 	assertCORSHeaders(t, resp.Headers)
+}
+
+func TestHandleDomainErrorMapsActivationLimitToConflict(t *testing.T) {
+	logger.Init()
+	resp, err := HandleDomainError(&domainerror.BusinessError{
+		Entity:  "ACTIVATION",
+		Reason:  "MAX_REACHED",
+		Message: "maximum number of activations reached for this license",
+	})
+	if err != nil {
+		t.Fatalf("HandleDomainError() error = %v", err)
+	}
+	if resp.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusConflict)
+	}
+
+	var body Envelope
+	if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
+		t.Fatalf("invalid response body: %v", err)
+	}
+	if body.Code != "ACTIVATION_MAX_REACHED" {
+		t.Errorf("code = %q, want %q", body.Code, "ACTIVATION_MAX_REACHED")
+	}
 }
 
 func assertCORSHeaders(t *testing.T, headers map[string]string) {
