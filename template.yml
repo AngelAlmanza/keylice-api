@@ -21,6 +21,13 @@ Parameters:
   LicenseSigningSecretArn:
     Type: String
     Description: ARN of the Secrets Manager secret containing privateKey and keyID for Ed25519 signing
+  CognitoDomainPrefix:
+    Type: String
+    Description: Globally unique Cognito hosted-domain prefix for the administrative dashboard
+    AllowedPattern: '^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$'
+  DashboardBaseUrl:
+    Type: String
+    Description: Base URL of the administrative dashboard. Use HTTPS outside localhost.
 
 # Conditions:
 #   IsDevEnvironment: !Equals [!Ref Environment, dev]
@@ -85,6 +92,14 @@ Resources:
     Properties:
       StageName: !Ref Environment
       OpenApiVersion: '3.0'
+      Auth:
+        DefaultAuthorizer: CognitoAdminAuthorizer
+        AddDefaultAuthorizerToCorsPreflight: false
+        Authorizers:
+          CognitoAdminAuthorizer:
+            UserPoolArn: !GetAtt CognitoUserPool.Arn
+            AuthorizationScopes:
+              - keylice-admin/admin
       Cors:
         AllowOrigin: !Ref CorsOrigin
         AllowHeaders: "'Content-Type,Authorization'"
@@ -164,17 +179,88 @@ Resources:
             Path: /products/{id}
             Method: DELETE
 
-  # --- Recursos futuros de autenticación ---
-  # CognitoUserPool:
-  #   Type: AWS::Cognito::UserPool
-  #   Properties:
-  #     UserPoolName: !Sub ${AWS::StackName}-${Environment}-users
-  #
-  # CognitoUserPoolClient:
-  #   Type: AWS::Cognito::UserPoolClient
-  #   Properties:
-  #     UserPoolId: !Ref CognitoUserPool
-  #     GenerateSecret: false
+  CognitoUserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub ${AWS::StackName}-${Environment}-admins
+      UserPoolTier: ESSENTIALS
+      UsernameAttributes:
+        - email
+      AutoVerifiedAttributes:
+        - email
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      MfaConfiguration: 'ON'
+      EnabledMfas:
+        - SOFTWARE_TOKEN_MFA
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 14
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: 3
+      UserPoolTags:
+        Environment: !Ref Environment
+        Application: keylice
+
+  CognitoAdminResourceServer:
+    Type: AWS::Cognito::UserPoolResourceServer
+    Properties:
+      UserPoolId: !Ref CognitoUserPool
+      Identifier: keylice-admin
+      Name: Keylice administrative API
+      Scopes:
+        - ScopeName: admin
+          ScopeDescription: Full access to the Keylice administrative API
+
+  CognitoDashboardClient:
+    Type: AWS::Cognito::UserPoolClient
+    DependsOn: CognitoAdminResourceServer
+    Properties:
+      UserPoolId: !Ref CognitoUserPool
+      ClientName: !Sub ${AWS::StackName}-${Environment}-dashboard
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows:
+        - code
+      AllowedOAuthScopes:
+        - openid
+        - email
+        - keylice-admin/admin
+      SupportedIdentityProviders:
+        - COGNITO
+      CallbackURLs:
+        - !Sub ${DashboardBaseUrl}/auth/callback
+      LogoutURLs:
+        - !Ref DashboardBaseUrl
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      RefreshTokenValidity: 1
+      PreventUserExistenceErrors: ENABLED
+
+  CognitoUserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      UserPoolId: !Ref CognitoUserPool
+      Domain: !Ref CognitoDomainPrefix
+      ManagedLoginVersion: 2
+
+  CognitoManagedLoginBranding:
+    Type: AWS::Cognito::ManagedLoginBranding
+    Properties:
+      UserPoolId: !Ref CognitoUserPool
+      ClientId: !Ref CognitoDashboardClient
+      UseCognitoProvidedValues: true
   #
   # ApiLogGroup:
   #   Type: AWS::Logs::LogGroup
@@ -359,9 +445,15 @@ Outputs:
   PublicApiUrl:
     Description: Public API Gateway endpoint for license activation
     Value: !Sub https://${PublicApi}.execute-api.${AWS::Region}.amazonaws.com/${Environment}
-  # CognitoUserPoolId:
-  #   Description: Cognito User Pool ID
-  #   Value: !Ref CognitoUserPool
-  # CognitoUserPoolClientId:
-  #   Description: Cognito User Pool Client ID
-  #   Value: !Ref CognitoUserPoolClient
+  CognitoUserPoolId:
+    Description: Cognito User Pool ID for the administrative dashboard
+    Value: !Ref CognitoUserPool
+  CognitoDashboardClientId:
+    Description: Cognito app client ID for the administrative dashboard
+    Value: !Ref CognitoDashboardClient
+  CognitoDomain:
+    Description: Cognito Managed Login domain for the administrative dashboard
+    Value: !Sub https://${CognitoUserPoolDomain}.auth.${AWS::Region}.amazoncognito.com
+  CognitoAdminScope:
+    Description: Scope required by all administrative API routes
+    Value: keylice-admin/admin

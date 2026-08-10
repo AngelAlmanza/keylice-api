@@ -6,7 +6,7 @@ resolve_s3 = true
 s3_prefix = "keylice-api-dev"
 confirm_changeset = true
 capabilities = "CAPABILITY_IAM"
-parameter_overrides = "Environment=\"dev\" CorsOrigin=\"'*'\" LambdaArchitecture=\"arm64\""
+parameter_overrides = "Environment=\"dev\" CorsOrigin=\"'*'\" LambdaArchitecture=\"arm64\" DashboardBaseUrl=\"http://localhost:5173\" CognitoDomainPrefix=\"keylice-admin-dev-angel-almanza\""
 image_repositories = []
 
 [dev.global.parameters]
